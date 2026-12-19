@@ -13,7 +13,7 @@ The [Markdown API reference](https://effront.totto2727.dev/en/api-reference/mark
 
 ## Development
 
-Refer to [AGENTS.md](AGENTS.md) for package maintenance.
+Refer to [AGENTS.md](../../AGENTS.md) for package maintenance.
 
 ## License
 

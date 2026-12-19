@@ -27,7 +27,7 @@ The [Tailwind API reference](https://effront.totto2727.dev/en/api-reference/tail
 
 ## Development
 
-Refer to [AGENTS.md](AGENTS.md).
+Refer to [AGENTS.md](../../AGENTS.md).
 
 ## License
 

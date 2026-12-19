@@ -1,0 +1,230 @@
+// Formal specification of @effront/core HTTP routing, Server Function origin/error boundaries,
+// SSR vs Flight selection, and streaming request-scope lifetimes.
+// Mirrors:
+// - packages/core/src/http.ts (toHttpEffect, makeHttpEffect, 10 MiB Content-Length check, fresh MemoMap)
+// - packages/core/src/server/application.ts (GET params decode, Flight vs HTML rendering, Vary: Accept, private no-store)
+// - packages/core/src/server/server-fn-request.ts (validateOrigin, body limit, ServerFnRequestError 400/403/500)
+
+@requirement("REQ-EFFRONT-000", "Effront HTTP routing, Server Function origin boundary, SSR/Flight selection, and request-scope lifetime contract")
+spec RoutingAndServerFn {
+  enum Phase { Idle, Streaming, Completed }
+  enum RequestKind { GetPage, PostServerFnAction, PostServerFnQuery }
+  enum ContentLengthState { LengthOk, LengthInvalidOrOverLimit }
+  enum AcceptKind { AcceptHtml, AcceptFlight }
+  enum ParamsState { ParamsValid, ParamsInvalid }
+  enum OriginState { OriginSameHost, OriginMissingOrMismatch }
+  enum BodyState { BodyValid, BodyInvalid }
+  enum ResponseFormat { NoFormat, FormatHtmlStream, FormatFlightStream, FormatEmptyOrText }
+  enum Status { NoStatus, Status200, Status400, Status403, Status404, Status413 }
+
+  state {
+    phase: Phase,
+    req_kind: RequestKind,
+    content_length: ContentLengthState,
+    accept: AcceptKind,
+    params: ParamsState,
+    origin: OriginState,
+    body: BodyState,
+    fresh_memo_map: Bool,
+    server_fn_executed: Bool,
+    scope_open: Bool,
+    private_no_store: Bool,
+    vary_accept: Bool,
+    format: ResponseFormat,
+    status: Status
+  }
+
+  init {
+    phase = Idle
+    req_kind = GetPage
+    content_length = LengthOk
+    accept = AcceptHtml
+    params = ParamsValid
+    origin = OriginSameHost
+    body = BodyValid
+    fresh_memo_map = false
+    server_fn_executed = false
+    scope_open = false
+    private_no_store = false
+    vary_accept = false
+    format = NoFormat
+    status = NoStatus
+  }
+
+  @requirement("REQ-EFFRONT-001", "Requests with invalid, negative, or >10 MiB Content-Length fail immediately with 413 before router dispatch")
+  action reject_oversized_content_length(kind: RequestKind, acc: AcceptKind) {
+    requires phase == Idle
+    phase = Completed
+    req_kind = kind
+    content_length = LengthInvalidOrOverLimit
+    accept = acc
+    fresh_memo_map = false
+    server_fn_executed = false
+    scope_open = false
+    private_no_store = false
+    vary_accept = false
+    format = FormatEmptyOrText
+    status = Status413
+  }
+
+  @requirement("REQ-EFFRONT-002", "GET page requests allocate a fresh MemoMap, return 404 on invalid params, or stream Flight/HTML holding the request scope open")
+  action handle_get_page(acc: AcceptKind, p: ParamsState) {
+    requires phase == Idle
+    req_kind = GetPage
+    content_length = LengthOk
+    accept = acc
+    params = p
+    fresh_memo_map = true
+    server_fn_executed = false
+    private_no_store = true
+    vary_accept = true
+    if p == ParamsInvalid {
+      phase = Completed
+      scope_open = false
+      format = FormatEmptyOrText
+      status = Status404
+    } else {
+      phase = Streaming
+      scope_open = true
+      status = Status200
+      if acc == AcceptFlight {
+        format = FormatFlightStream
+      } else {
+        format = FormatHtmlStream
+      }
+    }
+  }
+
+  @requirement("REQ-EFFRONT-003", "POST Server Function action validates Origin before execution, then refreshes the route as Flight or HTML")
+  action handle_post_server_fn_action(acc: AcceptKind, orig: OriginState, b: BodyState) {
+    requires phase == Idle
+    req_kind = PostServerFnAction
+    content_length = LengthOk
+    accept = acc
+    origin = orig
+    body = b
+    fresh_memo_map = true
+    private_no_store = true
+    vary_accept = true
+    if orig == OriginMissingOrMismatch {
+      phase = Completed
+      server_fn_executed = false
+      scope_open = false
+      format = FormatEmptyOrText
+      status = Status403
+    } else {
+      if b == BodyInvalid {
+        phase = Completed
+        server_fn_executed = false
+        scope_open = false
+        format = FormatEmptyOrText
+        status = Status400
+      } else {
+        phase = Streaming
+        server_fn_executed = true
+        scope_open = true
+        status = Status200
+        if acc == AcceptFlight {
+          format = FormatFlightStream
+        } else {
+          format = FormatHtmlStream
+        }
+      }
+    }
+  }
+
+  @requirement("REQ-EFFRONT-004", "POST Server Function query validates Origin and body, then streams a Flight query response")
+  action handle_post_server_fn_query(orig: OriginState, b: BodyState) {
+    requires phase == Idle
+    req_kind = PostServerFnQuery
+    content_length = LengthOk
+    accept = AcceptFlight
+    origin = orig
+    body = b
+    fresh_memo_map = true
+    private_no_store = true
+    vary_accept = true
+    if orig == OriginMissingOrMismatch {
+      phase = Completed
+      server_fn_executed = false
+      scope_open = false
+      format = FormatEmptyOrText
+      status = Status403
+    } else {
+      if b == BodyInvalid {
+        phase = Completed
+        server_fn_executed = false
+        scope_open = false
+        format = FormatEmptyOrText
+        status = Status400
+      } else {
+        phase = Streaming
+        server_fn_executed = true
+        scope_open = true
+        format = FormatFlightStream
+        status = Status200
+      }
+    }
+  }
+
+  @requirement("REQ-EFFRONT-005", "Streaming responses release Flight resources and close the request scope on completion or cancellation")
+  action finish_or_cancel_stream() {
+    requires phase == Streaming
+    phase = Completed
+    scope_open = false
+  }
+
+  @requirement("REQ-EFFRONT-006", "Reset between independent HTTP requests")
+  action reset() {
+    requires phase == Completed
+    phase = Idle
+    fresh_memo_map = false
+    server_fn_executed = false
+    scope_open = false
+    private_no_store = false
+    vary_accept = false
+    format = NoFormat
+    status = NoStatus
+  }
+
+  @requirement("REQ-EFFRONT-007", "Oversized Content-Length always fails with 413 without executing any Server Function")
+  invariant OversizedNeverExecutes {
+    (phase != Idle and content_length == LengthInvalidOrOverLimit)
+      => (status == Status413 and not server_fn_executed and not scope_open)
+  }
+
+  @requirement("REQ-EFFRONT-008", "Cross-origin or missing-origin Server Function requests are always rejected with 403 and never execute")
+  invariant CrossOriginServerFnBlocked {
+    (phase != Idle and content_length == LengthOk
+      and (req_kind == PostServerFnAction or req_kind == PostServerFnQuery)
+      and origin == OriginMissingOrMismatch)
+      => (status == Status403 and not server_fn_executed)
+  }
+
+  @requirement("REQ-EFFRONT-009", "Server Function execution requires valid Content-Length, same-host Origin, valid body, and a fresh per-request MemoMap")
+  invariant ServerFnExecutionRequiresGuards {
+    server_fn_executed => (
+      content_length == LengthOk
+      and origin == OriginSameHost
+      and body == BodyValid
+      and fresh_memo_map
+      and (req_kind == PostServerFnAction or req_kind == PostServerFnQuery)
+    )
+  }
+
+  @requirement("REQ-EFFRONT-010", "Invalid GET page params always produce 404 without streaming HTML or Flight")
+  invariant InvalidGetParamsReturn404 {
+    (phase != Idle and content_length == LengthOk and req_kind == GetPage and params == ParamsInvalid)
+      => (status == Status404 and format == FormatEmptyOrText and not scope_open)
+  }
+
+  @requirement("REQ-EFFRONT-011", "All router-handled responses carry private no-store and Vary: Accept")
+  invariant RouterResponsesPrivateAndVaryAccept {
+    (phase != Idle and status != Status413) => (private_no_store and vary_accept)
+  }
+
+  @requirement("REQ-EFFRONT-012", "Request scope stays open iff a Flight or HTML stream is active")
+  invariant ScopeBoundToStreamLifetime {
+    scope_open == (phase == Streaming)
+  }
+}

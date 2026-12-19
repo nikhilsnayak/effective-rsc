@@ -26,7 +26,7 @@ For advanced consumers who configure custom entries and Effront developers, the 
 
 ## Development
 
-Refer to [development instructions](AGENTS.md).
+Refer to [development instructions](../../AGENTS.md).
 
 ## License
 

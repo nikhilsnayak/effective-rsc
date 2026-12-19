@@ -32,7 +32,7 @@ It gives advanced users and Effront developers the requirements for separate exe
 
 ## Development
 
-Refer to [AGENTS.md](AGENTS.md).
+Refer to [AGENTS.md](../../AGENTS.md).
 
 ## License
 

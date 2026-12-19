@@ -1,0 +1,118 @@
+// Formal specification of @effront/alchemy Cloudflare Worker runtime projection and capability capture.
+// Mirrors:
+// - packages/alchemy/src/cloudflare/deployment.ts vs runtime.ts (deployment-safe vs react-server entry split)
+// - packages/alchemy/src/cloudflare/adapter.ts (omitHostServices, lazy load(), live-over-captured Context.merge)
+// - packages/alchemy/src/cloudflare/runtime-projection.ts (deploymentModules denylist + provider factory stripping,
+//   preserving BrowserLocal, WorkerConfigProvider, unlisted runtime exports, and consumer optimizeDeps)
+
+@requirement("REQ-ALCHEMY-000", "Alchemy Cloudflare Worker deployment/runtime graph separation, capability capture, and runtime projection contract")
+spec AlchemyRuntimeProjection {
+  enum Phase { Idle, Constructed, Projected, Serving }
+  enum GraphKind { DeploymentGraph, RscRuntimeGraph, SsrRuntimeGraph }
+  enum ModuleKind { DeploymentModule, InfraProviderFactory, RuntimeConfigOrBrowserApi, UnlistedRuntimeExport }
+  enum ContextSource { NoContext, CapturedAppOnly, LiveOverCaptured }
+
+  state {
+    phase: Phase,
+    graph: GraphKind,
+    rsc_imported: Bool,
+    loader_invoked: Bool,
+    captured_has_host_services: Bool,
+    effective_context: ContextSource,
+    projected_module: ModuleKind,
+    module_stripped: Bool,
+    optimize_deps_mutated: Bool
+  }
+
+  init {
+    phase = Idle
+    graph = DeploymentGraph
+    rsc_imported = false
+    loader_invoked = false
+    captured_has_host_services = false
+    effective_context = NoContext
+    projected_module = UnlistedRuntimeExport
+    module_stripped = false
+    optimize_deps_mutated = false
+  }
+
+  @requirement("REQ-ALCHEMY-001", "Deployment-time construction captures non-host application capabilities without importing RSC or running load()")
+  action construct_worker_deployment(raw_context_has_host_services: Bool) {
+    requires phase == Idle
+    phase = Constructed
+    graph = DeploymentGraph
+    rsc_imported = false
+    loader_invoked = false
+    // omitHostServices always strips RuntimeContext, WorkerExecutionContext, Scope, HttpRouter, CurrentMemoMap, etc.
+    captured_has_host_services = false
+    effective_context = CapturedAppOnly
+    optimize_deps_mutated = false
+  }
+
+  @requirement("REQ-ALCHEMY-002", "Runtime projection strips deploymentModules and infrastructure provider factories in RSC/SSR graphs while preserving runtime exports and optimizeDeps")
+  action project_runtime_module(g: GraphKind, m: ModuleKind) {
+    requires phase == Idle or phase == Constructed
+    requires g == RscRuntimeGraph or g == SsrRuntimeGraph
+    phase = Projected
+    graph = g
+    projected_module = m
+    optimize_deps_mutated = false
+    if m == DeploymentModule or m == InfraProviderFactory {
+      module_stripped = true
+    } else {
+      module_stripped = false
+    }
+  }
+
+  @requirement("REQ-ALCHEMY-003", "Worker request handling in RSC runtime invokes load() lazily and merges live request services over captured application capabilities")
+  action handle_worker_request() {
+    requires phase == Constructed or phase == Projected
+    phase = Serving
+    graph = RscRuntimeGraph
+    rsc_imported = true
+    loader_invoked = true
+    captured_has_host_services = false
+    effective_context = LiveOverCaptured
+    optimize_deps_mutated = false
+  }
+
+  @requirement("REQ-ALCHEMY-004", "Reset after request completion")
+  action reset() {
+    requires phase == Serving
+    phase = Idle
+    graph = DeploymentGraph
+    rsc_imported = false
+    loader_invoked = false
+    captured_has_host_services = false
+    effective_context = NoContext
+    module_stripped = false
+    optimize_deps_mutated = false
+  }
+
+  @requirement("REQ-ALCHEMY-005", "Deployment graph never imports RSC runtime or invokes the application loader")
+  invariant DeploymentGraphStaysIsolated {
+    graph == DeploymentGraph => (not rsc_imported and not loader_invoked)
+  }
+
+  @requirement("REQ-ALCHEMY-006", "Captured capability context never retains host-owned services")
+  invariant HostServicesNeverCaptured {
+    not captured_has_host_services
+  }
+
+  @requirement("REQ-ALCHEMY-007", "Active request handling always merges live request services over captured capabilities")
+  invariant LiveServicesTakePrecedence {
+    phase == Serving => (effective_context == LiveOverCaptured and loader_invoked)
+  }
+
+  @requirement("REQ-ALCHEMY-008", "Runtime projection is a deployment denylist: strips only DeploymentModule and InfraProviderFactory, never RuntimeConfigOrBrowserApi or UnlistedRuntimeExport")
+  invariant ProjectionIsDenylistOnly {
+    phase == Projected => (
+      module_stripped == (projected_module == DeploymentModule or projected_module == InfraProviderFactory)
+    )
+  }
+
+  @requirement("REQ-ALCHEMY-009", "Runtime projection never mutates consumer optimizeDeps")
+  invariant OptimizeDepsPreserved {
+    not optimize_deps_mutated
+  }
+}

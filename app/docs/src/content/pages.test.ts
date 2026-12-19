@@ -782,7 +782,6 @@ describe("documentation catalog", () => {
     "examples/AGENTS.md",
     "app/docs/docs/AUTHORING.md",
     "packages/markdown/README.md",
-    "packages/markdown/AGENTS.md",
     "packages/markdown/docs/IMPLEMENTATION.md",
   ])("%s links Markdown readers to maintained documentation", (path) => {
     const repository = new URL("../../../../", import.meta.url);

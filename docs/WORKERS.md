@@ -107,8 +107,6 @@ Ignore patterns exclude dependencies and generated or temporary output.
 - Browser checks cover HTML, Flight, hydrated interaction, navigation, unknown routes, and secret non-disclosure.
 - Successful compilation alone does not establish Workers runtime or hydration correctness.
 
-[Historical verification results](WORKERS-VALIDATION.md) map the Workers migration requirements to the checks observed at each milestone.
-
 ## Scope
 
 The upstream CLI, Bun server/filesystem hosting, Rspack build machinery, development panel/RPC, Vercel adapter, obsolete examples, and vendored research snapshots were removed.

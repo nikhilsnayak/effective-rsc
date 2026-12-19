@@ -120,7 +120,7 @@ Math starts as `...` and Mermaid as an empty container until client effects run.
 
 ## Verification
 
-For package checks and unit coverage, use the [package development instructions](../AGENTS.md).
+For package checks and unit coverage, use the [root development instructions](../../../AGENTS.md).
 For rendered Markdown and asset behavior, use [built-artifact acceptance](../../../docs/TESTING.md).
 For document edits, additions, and deletion, use [development HMR acceptance](../../../docs/TESTING.md).
 

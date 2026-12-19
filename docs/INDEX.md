@@ -21,9 +21,9 @@ For framework maintenance, choose the reference below that matches your change.
 - [External Gitignore generator](https://www.npmjs.com/package/@totto2727/gitignore-patterns): the separately maintained dependency used by repository formatting and lint configuration.
 - [Documentation-site authoring](../app/docs/docs/AUTHORING.md): page and implementation-excerpt maintenance.
 
-## Historical cross-package verification
+## Formal specifications
 
-- [Workers migration evidence](WORKERS-VALIDATION.md): the original runtime/build migration and its observed checks.
-- [Rename and plugin-boundary evidence](EFFRONT-VALIDATION.md): the framework-wide naming and compiler integration milestone.
+- [Routing and Server Functions](../specs/routing-and-serverfn.fsl): HTTP routing, Server Function origin/error boundaries, SSR/Flight selection, and request-scope lifetimes.
+- [Alchemy runtime projection](../specs/alchemy-runtime-projection.fsl): Cloudflare Worker deployment/runtime graph separation, capability capture, and denylist projection.
 
-Historical commands and observations are not the current development workflow. Use [AGENTS.md](../AGENTS.md) for current commands.
+Use [AGENTS.md](../AGENTS.md) for current development commands.

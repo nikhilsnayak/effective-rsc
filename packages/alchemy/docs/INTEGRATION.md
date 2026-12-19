@@ -74,7 +74,7 @@ Independent E2E hosts supply the injected stack and stage explicitly instead of 
 
 ## Local orchestration
 
-See [Alchemy development commands](../AGENTS.md#development-commands) for package preparation, official CLI orchestration, profile requirements, test-host boundaries, and local ports.
+See [Alchemy development commands](../AGENTS.md#commands) for package preparation, official CLI orchestration, profile requirements, test-host boundaries, and local ports.
 The fixed browser test exercises the committed application without an account, but does not establish CLI planning or cloud deployment behavior by itself.
 
 ## Alternative integration
@@ -132,7 +132,7 @@ The `packages/core/tests/client/effect-response-url.test.ts` test covers the URL
 
 ## Verification
 
-Use the [package development commands](../AGENTS.md#development-commands) for native helper tests and independent browser acceptance.
+Use the [package development commands](../AGENTS.md#commands) for native helper tests and independent browser acceptance.
 The repository checks cover builds, public types, native capability/context propagation, and lifetime regressions.
 The native browser suite checks the committed KV example. Standalone Fetch/Workers and HMR fixtures remain independent.
 Official Alchemy CLI planning and reconciliation require separate verification from the credential-free test host, and neither local check proves cloud deployment or remote permissions.

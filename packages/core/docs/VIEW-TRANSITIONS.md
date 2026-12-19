@@ -14,7 +14,7 @@ The outgoing and incoming pages keep their own settings.
 
 The following observations record the original transition implementation, before browser acceptance was separated into the current independent fixtures.
 They are not fresh test results or current sample-maintenance instructions.
-Use the [core testing guidance](../AGENTS.md#development-commands) for current validation.
+Use the [root development instructions](../../../AGENTS.md#commands) for current validation.
 
 ### Observed checks
 

@@ -27,7 +27,7 @@ The [Vite API reference](https://effront.totto2727.dev/en/api-reference/vite#clo
 
 ## Development
 
-Refer to [AGENTS.md](AGENTS.md).
+Refer to [AGENTS.md](../../AGENTS.md).
 
 ## License
 

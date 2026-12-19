@@ -38,7 +38,7 @@ Refer to [package integration notes](docs/API.md) for reserved entry points and 
 
 ## Development
 
-Refer to [AGENTS.md](AGENTS.md).
+Refer to [AGENTS.md](../../AGENTS.md).
 
 ## License
 

@@ -1,89 +1,35 @@
 # Effront
 
-## Repository structure
+React Server Components framework on Cloudflare Workers, Node.js, and Bun with request-scoped Effect services, typed Server Functions, and Vite+ builds.
 
-- `packages/`: core runtime, provider adapters, build integrations, Markdown support, the `create-effront` initializer, and development tooling. Refer to a package's local `AGENTS.md` for its unique constraints.
-- `examples/{node,bun,cloudflare,alchemy-cloudflare}/`: byte-identical one-page application starters. Nonminimal features belong in the Alchemy-based `basic/` example. Rich Node/Bun host regression apps are test-owned fixtures under `tests/e2e-server/fixtures/`.
-- `examples/{check-in,streaming-feed}/`: focused interactive showcases, separate from the minimal starters.
-- `app/docs/`: the framework's own SSR documentation application.
-- `tests/`: independent browser integration packages, distinct from package-owned unit and integration tests.
-- [Documentation index](docs/INDEX.md): cross-package architecture, testing, release policy, roadmap, and upstream provenance only. Single-owner guides belong under that package's `docs/`.
+## Commands
 
-## Development commands
+Run from the repository root with current Node.js LTS, pnpm (`packageManager`), and `vp` on `PATH`:
 
-### Execution rules
+- `vp install` / `vp install --frozen-lockfile`: Install workspace dependencies (pnpm is the only package manager).
+- `vp exec --filter "./packages/*" -- vp pack`: Build package `dist/` outputs in workspace dependency order. Run this before `check`, `test`, or consumers (use `vp exec`, never `vp run`, because `vp run` scans consumers before `dist/` exists).
+- `vp run fix`: Apply Vite+ formatting and safe lint fixes.
+- `vp run check`: Run formatting, lint, and type checks across the workspace.
+- `vp run test`: Run unit and integration tests (`vp test run packages/<name>` for a single package). Browser E2E suites run inside `tests/e2e-*` with `vp run test`.
 
-- Work in this independent repository at `workspace/package/effront/`, not the parent virtual monorepo.
-- Push and open pull requests only in `totto2727-org/effront`, never upstream. Do not publish packages or deploy without explicit authorization.
-- Use Node.js, pnpm, and VitePlus for dependency management, formatting, linting, checks, and test entry points. pnpm is the only dependency package manager and `pnpm-lock.yaml` is the only dependency lockfile. Retain VitePlus's default formatting and lint rules.
-- Keep temporary evidence under the owning repository or package's ignored `tmp/`. Never commit credentials, `.dev.vars`, generated output, or temporary reports.
-- Automated local acceptance must not require Cloudflare authentication or remote services. Official Alchemy CLI development has a separate profile prerequisite documented by its adapter. Do not force verification through an authentication boundary.
-- Target the current Node.js LTS and the current Bun release only. Do not add compatibility shims, dual code paths, or documented floors for older runtimes, and prefer the modern runtime APIs those versions provide.
+## Runtime and build boundaries
 
-### Standard tasks
+- Core (`packages/core`) exposes host-neutral native Effect HTTP (`src/http.ts`) and a compatibility Web Fetch boundary (`src/workers.ts`). Provider-specific code belongs in adapters, never core.
+- Keep browser, RSC (`react-server` condition only), SSR, and tooling graphs separate. Scope application services per request with a fresh `Layer.makeMemoMap`, and keep the scope open until streaming bodies finish or cancel; never serialize host bindings into Flight/HTML.
+- Formal runtime contracts live in `specs/*.fsl` (`routing-and-serverfn.fsl`, `alchemy-runtime-projection.fsl`). Keep them aligned with implementation changes and verify with `fslc check` / `fslc verify`.
+- Do not create `index.ts` / `index.tsx` barrel files; map explicit public subpaths directly to responsibility-named modules.
+- Target current Node.js LTS and current Bun only (no legacy compatibility shims). Automated local checks must not require Cloudflare authentication or remote services.
 
-Run from the repository root:
+## Packaging and dependency rules
 
-- `vp install` installs workspace dependencies. `vp install --frozen-lockfile` checks reproducible installation.
-- `vp exec --filter "./packages/*" -- vp pack` builds package JavaScript and declarations in workspace dependency order. Run it before checks, tests, or consumers that resolve `dist/` exports.
-- `vp run fix` applies formatting and safe lint fixes.
-- `vp run check` runs formatting, lint, and type checks.
-- `vp run test` runs unit and integration tests. Browser suites remain package-local.
-- Public packages own their `vite.config.ts` pack settings and `vp pack`/`vp run pack` tasks. These generate `dist/`, not npm tarballs.
+- Manage all external dependency versions in the shared `pnpm-workspace.yaml` catalog (`catalog:` in manifests, caret ranges, no exact pins; internal links use `workspace:`, public Vite peers stay `"*"`). Keep all `packages/*` libraries at the same release version.
+- Retain `pnpm-workspace.yaml` official `vite@*`/`vitest@*` overrides and Effront's intentional omission of `minimumReleaseAge`.
+- Use path-qualified Effect service IDs, `Effect.fnUntraced` for internals, `Effect.fn` for public APIs/examples, typed failures for input/I/O, and `TypeError` only for violated wiring invariants.
+- Push and open PRs only in `totto2727-org/effront`, never upstream. Keep scratch evidence under ignored `tmp/`, and never publish or deploy without explicit approval.
 
-The initial package build must use `vp exec` directly, not `vp run` or a root task wrapping it.
-`vp run` discovers consumer configurations even outside its filter before task execution.
-Their static workspace imports cannot resolve until package `dist/` exports exist.
-`vp exec` runs `vp pack` in the selected packages in dependency order without that global task scan.
+## Nested guides and references
 
-Normal unfiltered `vp install` is sufficient.
-Staged installation and deferred consumer imports are not necessary.
-Workflows use `.github/actions/build-workspace` after Nix setup and dependency installation.
-This composite action owns the bootstrap command and its rationale.
-
-Root check/fix/test aggregates live in `vite.config.ts` `run.tasks`, not duplicated package scripts.
-Do not add redundant formatter/linter or root application/E2E runner tasks.
-Choose checks appropriate to the change, using the detailed test boundaries below.
-
-## Architecture
-
-### Runtime and build boundaries
-
-- Core exposes host-neutral native Effect HTTP and a compatibility Web Fetch boundary. Provider-specific code belongs in adapters, never core.
-- Keep browser, RSC, SSR, and tooling graphs explicit. Only RSC resolves `react-server`. Cloudflare hosts execute RSC and SSR in workerd without Node fallback. `@effront/server` executes separate RSC and SSR graphs in Node or Bun.
-- Scope application services to a request and retain their lifetimes through response completion, error, or cancellation. Never implicitly serialize host bindings or execution context into Flight/HTML.
-- Preserve native React RSC and Server Function protocols. Native Node/Bun hosting belongs in `@effront/server`. AWS/Vercel hosting remains deferred. Do not restore the removed upstream Bun/Rspack runtime or imply unverified runtime behavior.
-
-## Development tools
-
-- **VitePlus**: versioned in the shared `pnpm-workspace.yaml` catalog. The root config owns shared checks and standard Vitest discovery. Do not add dependency overrides except the Vite+ prescribed Vite alias and exact matching toolchain Vitest. Document the official source for every unavoidable exception.
-- **pnpm**: keep `packageManager`, the Nix development shell, and generated starters aligned with the pinned Nix pnpm version. Define workspace globs, the shared catalog, and the official `vite@*` and `vitest@*` overrides in `pnpm-workspace.yaml`. Explicitly allow only necessary `bun`, `esbuild`, and `workerd` lifecycle scripts. Do not configure minimum release age or exclusions, preserving Effront's intentional exception. Publication uses the shared `publish-npm` action through VitePlus. Do not add repository-owned publishing tasks.
-- **Bun runtime**: optional only for genuine TypeScript-direct or Bun host execution, never dependency management. The native server browser suite owns its catalog-managed Bun binary. Node and Workers consumers do not require Bun, and the default Nix shell uses Node.js and pnpm.
-- **Gitignore exclusions**: `vite.config.ts` uses the published [npm package](https://www.npmjs.com/package/@totto2727/gitignore-patterns), versioned in the catalog. Do not restore a vendored implementation or its upstream tests.
-- **Effect**: consult installed-version source and official documentation before changing APIs.
-- **Playwright/workerd**: browser acceptance exercises actual host behavior. A successful build or mock does not establish runtime correctness.
-
-## Package-specific rules
-
-- Manage all external dependency versions in the shared catalog, including single consumers. Use `catalog:` in manifests. Use caret ranges for catalog entries and generated starter dependencies, including prereleases. Do not use exact dependency pins.
-- Keep internal references as `workspace:`. Public Vite peers stay `"*"` to accept the consumer's Vite. Development uses the catalog-managed VitePlus alias.
-- Preserve explicit public subpaths, package-owned pack settings, and test-excluding publication entries. Keep every `packages/*` library at the same release version, including Alchemy. Shared release requirements are in the release policy below.
-- Do not create or use `index.ts` or `index.tsx` modules. Use responsibility-named modules and explicit imports, and map public package subpaths directly to those modules.
-- Use path-qualified Effect service identifiers and implementation-free shared contracts. Use `Effect.fnUntraced` for internals and `Effect.fn` for application/examples/public API authoring. Use typed failures for input/I/O. Reserve `TypeError` for violated wiring invariants.
-- Colocate unit tests as `<module>.test.ts(x)`. Reserve `tests/` for integration or black-box contracts. Keep all retained source/tests checked. Keep standard Vitest discovery. Playwright uses `*.e2e.ts`.
-- Follow `share-artifact` for README/AGENTS: README is consumer-facing, Setup uses normal installation rather than `workspace:`/`catalog:`, and Development links to AGENTS. Package AGENTS supplements, not duplicates, root rules.
-- Keep user-facing guides host-neutral unless they describe a specific platform. Document only implemented guarantees. Put deferred designs in the roadmap.
-- Keep ordinary documentation installation commands unversioned. For compatibility, refer to package metadata instead of repeating release numbers or dependency catalogs. Preserve version declarations in manifests, generated starter dependencies, lockfiles, and historical compatibility evidence.
-
-## Task-specific documentation
-
-- When changing a package: its local `AGENTS.md` and `docs/` own package-specific implementation and verification details.
-- When changing samples: [example rules and commands](examples/AGENTS.md).
-- When authoring or operating the documentation application: [site rules](app/docs/AGENTS.md).
-- When choosing unit, integration, browser, or HMR checks: [test boundaries](docs/TESTING.md).
-- When changing package publication or versions: [release policy](docs/PUBLISHING.md).
-- When changing core/Vite/Cloudflare boundaries together: [Workers architecture](docs/WORKERS.md).
-- When proposing deferred hosts or features: [roadmap](docs/ROADMAP.md).
-- When incorporating upstream changes or license material: [upstream provenance](docs/UPSTREAM.md).
-
-_This AGENTS.md was generated from the [share-artifact skill](https://raw.githubusercontent.com/totto2727-org/agent/refs/heads/main/plugins/totto2727-coding/skills/share-artifact/SKILL.md) and [AGENTS template](https://raw.githubusercontent.com/totto2727-org/agent/refs/heads/main/plugins/totto2727-coding/skills/share-artifact/agents/template.md)._
+- [Documentation site](app/docs/AGENTS.md): Alchemy dev server, EN/JA parity, and architecture excerpt tests.
+- [Examples](examples/AGENTS.md): Starter parity and per-platform run commands.
+- [Alchemy adapter](packages/alchemy/AGENTS.md): Deployment/runtime entry split and Cloudflare profile rules.
+- [Cross-package docs index](docs/INDEX.md): `WORKERS.md`, `TESTING.md`, `PUBLISHING.md`, `ROADMAP.md`, `UPSTREAM.md`, and package-owned `docs/`.
